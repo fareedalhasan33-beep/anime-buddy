@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -19,29 +20,20 @@ class BuddyOverlayService : Service() {
     private lateinit var root: LinearLayout
     private lateinit var params: WindowManager.LayoutParams
 
-    private lateinit var character: TextView
-    private lateinit var bubble: TextView
-
-    private var selected = 0
-    private var messageIndex = 0
-
-    private val characters = listOf(
-        "🥷", "🕷️", "🧑", "🌀", "⚡", "🔥"
-    )
-
     private val messages = listOf(
         "يلا نلعب؟ 🔥",
         "وينك؟ 👀",
         "أنا جاهز!",
-        "خلينا نرقص 💃",
+        "خلينا نرقص!",
         "وقت الراحة 😴"
     )
+
+    private var messageIndex = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         createBuddy()
     }
@@ -50,28 +42,35 @@ class BuddyOverlayService : Service() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(12, 12, 12, 12)
-            background = roundedBackground(
-                Color.rgb(35, 25, 55), 24
+            setPadding(8, 8, 8, 8)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 20, 38))
+                cornerRadius = 22f
+                setStroke(2, Color.rgb(150, 100, 220))
+            }
+        }
+
+        val image = ImageView(this).apply {
+            setImageResource(R.drawable.itachi_buddy)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        root.addView(
+            image,
+            LinearLayout.LayoutParams(
+                dp(125),
+                dp(155)
             )
-        }
+        )
 
-        character = TextView(this).apply {
-            text = characters[selected]
-            textSize = 52f
-            gravity = Gravity.CENTER
-            setPadding(12, 4, 12, 4)
-        }
-
-        bubble = TextView(this).apply {
+        val bubble = TextView(this).apply {
             text = messages[messageIndex]
             textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(12, 8, 12, 8)
+            setPadding(10, 8, 10, 8)
         }
 
-        root.addView(character)
         root.addView(bubble)
 
         params = WindowManager.LayoutParams(
@@ -87,42 +86,16 @@ class BuddyOverlayService : Service() {
         }
 
         wm.addView(root, params)
-        enableDragging()
-    }
-
-    private fun enableDragging() {
-        var downX = 0f
-        var downY = 0f
-        var startX = 0
-        var startY = 0
-        var moved = false
-        var downTime = 0L
 
         root.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    startX = params.x
-                    startY = params.y
-                    moved = false
-                    downTime = System.currentTimeMillis()
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-
-                    if (kotlin.math.abs(dx) > 8 ||
-                        kotlin.math.abs(dy) > 8
-                    ) {
-                        moved = true
-                    }
-
-                    params.x = startX + dx.toInt()
-                    params.y = startY + dy.toInt()
-
+                    params.x = event.rawX.toInt() - dp(65)
+                    params.y = event.rawY.toInt() - dp(80)
                     try {
                         wm.updateViewLayout(root, params)
                     } catch (_: Exception) {
@@ -131,19 +104,9 @@ class BuddyOverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        val duration =
-                            System.currentTimeMillis() - downTime
-
-                        if (duration > 500) {
-                            selected = (selected + 1) % characters.size
-                            character.text = characters[selected]
-                        } else {
-                            messageIndex =
-                                (messageIndex + 1) % messages.size
-                            bubble.text = messages[messageIndex]
-                        }
-                    }
+                    messageIndex =
+                        (messageIndex + 1) % messages.size
+                    bubble.text = messages[messageIndex]
                     true
                 }
 
@@ -152,15 +115,8 @@ class BuddyOverlayService : Service() {
         }
     }
 
-    private fun roundedBackground(
-        color: Int,
-        radius: Int
-    ): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius.toFloat()
-            setStroke(2, Color.rgb(150, 100, 220))
-        }
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 
     override fun onDestroy() {
