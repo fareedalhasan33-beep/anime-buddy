@@ -1,23 +1,33 @@
+
 package com.animebuddy.app
 
-import android.app.*
-import android.content.*
+import android.app.Service
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.os.*
-import android.view.*
-import android.widget.*
-import kotlin.math.abs
+import android.graphics.drawable.GradientDrawable
+import android.os.IBinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
 
 class BuddyOverlayService : Service() {
 
     private lateinit var wm: WindowManager
     private lateinit var root: LinearLayout
+    private lateinit var params: WindowManager.LayoutParams
+
     private lateinit var character: TextView
     private lateinit var bubble: TextView
 
-    private var scale = 1f
+    private var selected = 0
     private var messageIndex = 0
+
+    private val characters = listOf(
+        "🥷", "🕷️", "🧑", "🌀", "⚡", "🔥"
+    )
 
     private val messages = listOf(
         "يلا نلعب؟ 🔥",
@@ -27,315 +37,139 @@ class BuddyOverlayService : Service() {
         "وقت الراحة 😴"
     )
 
-    private val characters = listOf(
-        "🥷 إيتاتشي",
-        "🕷️ سبايدرمان",
-        "🧑 بيتر باركر",
-        "🌀 غوجو",
-        "⚡ كاكاشي",
-        "🔥 غوكو"
-    )
-
-    private var selected = 0
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         createBuddy()
     }
 
     private fun createBuddy() {
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= 26)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        )
-
-        params.gravity = Gravity.TOP or Gravity.START
-        params.x = 80
-        params.y = 250
-
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(10, 10, 10, 10)
-        }
-
-        bubble = TextView(this).apply {
-            text = "أهلاً! أنا رفيقك ❤️"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(85, 25, 130))
-            setPadding(16, 10, 16, 10)
+            setPadding(12, 12, 12, 12)
+            background = roundedBackground(
+                Color.rgb(35, 25, 55), 24
+            )
         }
 
         character = TextView(this).apply {
-            text = "🥷"
-            textSize = 65f
+            text = characters[selected]
+            textSize = 52f
+            gravity = Gravity.CENTER
+            setPadding(12, 4, 12, 4)
+        }
+
+        bubble = TextView(this).apply {
+            text = messages[messageIndex]
+            textSize = 14f
             setTextColor(Color.WHITE)
-            setShadowLayer(14f, 0f, 0f, Color.RED)
-
-            setOnClickListener {
-                bubble.text = messages[messageIndex % messages.size]
-                messageIndex++
-            }
-
-            setOnLongClickListener {
-                showCharacterPicker()
-                true
-            }
+            gravity = Gravity.CENTER
+            setPadding(12, 8, 12, 8)
         }
 
-        root.addView(bubble)
         root.addView(character)
+        root.addView(bubble)
 
-        root.setOnTouchListener(object : View.OnTouchListener {
-            var downX = 0f
-            var downY = 0f
-            var startX = 0
-            var startY = 0
-            var moved = false
-
-            override fun onTouch(v: View, e: MotionEvent): Boolean {
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downX = e.rawX
-                        downY = e.rawY
-                        startX = params.x
-                        startY = params.y
-                        moved = false
-                        return true
-                    }
-
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = e.rawX - downX
-                        val dy = e.rawY - downY
-
-                        if (abs(dx) > 8 || abs(dy) > 8) moved = true
-
-                        params.x = startX + dx.toInt()
-                        params.y = startY + dy.toInt()
-                        wm.updateViewLayout(root, params)
-                        return true
-                    }
-
-                    MotionEvent.ACTION_UP -> {
-                        return moved
-                    }
-                }
-                return true
-            }
-        })
-
-        wm.addView(root, params)
-    }
-
-    private fun showCharacterPicker() {
-        val names = characters.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("اختر شخصيتك")
-            .setItems(names) { _, which ->
-                selected = which
-                character.text = when (selected) {
-                    0 -> "🥷"
-                    1 -> "🕷️"
-                    2 -> "🧑"
-                    3 -> "🌀"
-                    4 -> "⚡"
-                    else -> "🔥"
-                }
-                bubble.text = "اخترت ${characters[selected]}"
-            }
-            .setNegativeButton("إلغاء", null)
-            .create()
-            .window?.setType(
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            )
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        if (::root.isInitialized) {
-            try {
-                wm.removeView(root)
-            } catch (_: Exception) {}
-        }
-    }
-}package com.animebuddy.app
-
-import android.app.*
-import android.content.*
-import android.graphics.Color
-import android.graphics.PixelFormat
-import android.os.*
-import android.view.*
-import android.widget.*
-import kotlin.math.abs
-
-class BuddyOverlayService : Service() {
-
-    private lateinit var wm: WindowManager
-    private lateinit var root: LinearLayout
-    private lateinit var character: TextView
-    private lateinit var bubble: TextView
-
-    private var scale = 1f
-    private var messageIndex = 0
-
-    private val messages = listOf(
-        "يلا نلعب؟ 🔥",
-        "وينك؟ 👀",
-        "أنا جاهز!",
-        "خلينا نرقص 💃",
-        "وقت الراحة 😴"
-    )
-
-    private val characters = listOf(
-        "🥷 إيتاتشي",
-        "🕷️ سبايدرمان",
-        "🧑 بيتر باركر",
-        "🌀 غوجو",
-        "⚡ كاكاشي",
-        "🔥 غوكو"
-    )
-
-    private var selected = 0
-
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        createBuddy()
-    }
-
-    private fun createBuddy() {
-        val params = WindowManager.LayoutParams(
+        params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= 26)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
-        )
-
-        params.gravity = Gravity.TOP or Gravity.START
-        params.x = 80
-        params.y = 250
-
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(10, 10, 10, 10)
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 30
+            y = 200
         }
-
-        bubble = TextView(this).apply {
-            text = "أهلاً! أنا رفيقك ❤️"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(85, 25, 130))
-            setPadding(16, 10, 16, 10)
-        }
-
-        character = TextView(this).apply {
-            text = "🥷"
-            textSize = 65f
-            setTextColor(Color.WHITE)
-            setShadowLayer(14f, 0f, 0f, Color.RED)
-
-            setOnClickListener {
-                bubble.text = messages[messageIndex % messages.size]
-                messageIndex++
-            }
-
-            setOnLongClickListener {
-                showCharacterPicker()
-                true
-            }
-        }
-
-        root.addView(bubble)
-        root.addView(character)
-
-        root.setOnTouchListener(object : View.OnTouchListener {
-            var downX = 0f
-            var downY = 0f
-            var startX = 0
-            var startY = 0
-            var moved = false
-
-            override fun onTouch(v: View, e: MotionEvent): Boolean {
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downX = e.rawX
-                        downY = e.rawY
-                        startX = params.x
-                        startY = params.y
-                        moved = false
-                        return true
-                    }
-
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = e.rawX - downX
-                        val dy = e.rawY - downY
-
-                        if (abs(dx) > 8 || abs(dy) > 8) moved = true
-
-                        params.x = startX + dx.toInt()
-                        params.y = startY + dy.toInt()
-                        wm.updateViewLayout(root, params)
-                        return true
-                    }
-
-                    MotionEvent.ACTION_UP -> {
-                        return moved
-                    }
-                }
-                return true
-            }
-        })
 
         wm.addView(root, params)
+        enableDragging()
     }
 
-    private fun showCharacterPicker() {
-        val names = characters.toTypedArray()
+    private fun enableDragging() {
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        var downTime = 0L
 
-        AlertDialog.Builder(this)
-            .setTitle("اختر شخصيتك")
-            .setItems(names) { _, which ->
-                selected = which
-                character.text = when (selected) {
-                    0 -> "🥷"
-                    1 -> "🕷️"
-                    2 -> "🧑"
-                    3 -> "🌀"
-                    4 -> "⚡"
-                    else -> "🔥"
+        root.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    moved = false
+                    downTime = System.currentTimeMillis()
+                    true
                 }
-                bubble.text = "اخترت ${characters[selected]}"
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+
+                    if (kotlin.math.abs(dx) > 8 ||
+                        kotlin.math.abs(dy) > 8
+                    ) {
+                        moved = true
+                    }
+
+                    params.x = startX + dx.toInt()
+                    params.y = startY + dy.toInt()
+
+                    try {
+                        wm.updateViewLayout(root, params)
+                    } catch (_: Exception) {
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        val duration =
+                            System.currentTimeMillis() - downTime
+
+                        if (duration > 500) {
+                            selected = (selected + 1) % characters.size
+                            character.text = characters[selected]
+                        } else {
+                            messageIndex =
+                                (messageIndex + 1) % messages.size
+                            bubble.text = messages[messageIndex]
+                        }
+                    }
+                    true
+                }
+
+                else -> true
             }
-            .setNegativeButton("إلغاء", null)
-            .create()
-            .window?.setType(
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            )
+        }
+    }
+
+    private fun roundedBackground(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+            setStroke(2, Color.rgb(150, 100, 220))
+        }
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         if (::root.isInitialized) {
             try {
                 wm.removeView(root)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
+        super.onDestroy()
     }
 }
