@@ -19,16 +19,22 @@ class BuddyOverlayService : Service() {
     private lateinit var wm: WindowManager
     private lateinit var root: LinearLayout
     private lateinit var params: WindowManager.LayoutParams
+    private lateinit var bubble: TextView
 
     private val messages = listOf(
         "يلا نلعب؟ 🔥",
         "وينك؟ 👀",
         "أنا جاهز!",
-        "خلينا نرقص!",
-        "وقت الراحة 😴"
+        "خلينا نرقص! 🎵",
+        "وقت الراحة 😴",
+        "لا تتأخر!"
     )
 
     private var messageIndex = 0
+    private var startX = 0
+    private var startY = 0
+    private var touchX = 0f
+    private var touchY = 0f
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,39 +45,52 @@ class BuddyOverlayService : Service() {
     }
 
     private fun createBuddy() {
+
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(8, 8, 8, 8)
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(25, 20, 38))
-                cornerRadius = 22f
-                setStroke(2, Color.rgb(150, 100, 220))
-            }
+            setPadding(4, 4, 4, 4)
+            setBackgroundColor(Color.TRANSPARENT)
         }
 
         val image = ImageView(this).apply {
             setImageResource(R.drawable.itachi_buddy)
             scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            background = null
         }
 
         root.addView(
             image,
             LinearLayout.LayoutParams(
-                dp(125),
-                dp(155)
+                dp(150),
+                dp(180)
             )
         )
 
-        val bubble = TextView(this).apply {
+        bubble = TextView(this).apply {
             text = messages[messageIndex]
-            textSize = 14f
+            textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(10, 8, 10, 8)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(35, 25, 45))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(150, 100, 220))
+            }
         }
 
-        root.addView(bubble)
+        root.addView(
+            bubble,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(5)
+            }
+        )
 
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -81,31 +100,36 @@ class BuddyOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 30
-            y = 200
+            x = dp(30)
+            y = dp(200)
         }
 
         wm.addView(root, params)
 
         root.setOnTouchListener { _, event ->
             when (event.action) {
+
                 MotionEvent.ACTION_DOWN -> {
+                    startX = params.x
+                    startY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = event.rawX.toInt() - dp(65)
-                    params.y = event.rawY.toInt() - dp(80)
+                    params.x = startX + (event.rawX - touchX).toInt()
+                    params.y = startY + (event.rawY - touchY).toInt()
+
                     try {
                         wm.updateViewLayout(root, params)
-                    } catch (_: Exception) {
-                    }
+                    } catch (_: Exception) {}
+
                     true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    messageIndex =
-                        (messageIndex + 1) % messages.size
+                    messageIndex = (messageIndex + 1) % messages.size
                     bubble.text = messages[messageIndex]
                     true
                 }
@@ -123,8 +147,7 @@ class BuddyOverlayService : Service() {
         if (::root.isInitialized) {
             try {
                 wm.removeView(root)
-            } catch (_: Exception) {
-            }
+            } catch (_: Exception) {}
         }
         super.onDestroy()
     }
