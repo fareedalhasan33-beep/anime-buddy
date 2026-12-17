@@ -13,6 +13,8 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class BuddyOverlayService : Service() {
 
@@ -23,11 +25,19 @@ class BuddyOverlayService : Service() {
     private lateinit var bubble: TextView
 
     private var poseIndex = 0
+    private var characterWidth = 150
+    private var characterHeight = 180
+
     private var startX = 0
     private var startY = 0
     private var touchX = 0f
     private var touchY = 0f
     private var moved = false
+    private var pinching = false
+
+    private var initialDistance = 0f
+    private var initialWidth = 150
+    private var initialHeight = 180
 
     private val poses = intArrayOf(
         R.drawable.itachi_idle,
@@ -88,10 +98,9 @@ class BuddyOverlayService : Service() {
             adjustViewBounds = true
         }
 
-        root.addView(
-            character,
-            LinearLayout.LayoutParams(dp(150), dp(180))
-        )
+        root.addView(character)
+
+        updateCharacterSize()
 
         bubble = TextView(this).apply {
             text = messages[poseIndex]
@@ -129,7 +138,8 @@ class BuddyOverlayService : Service() {
         wm.addView(root, params)
 
         root.setOnTouchListener { _, event ->
-            when (event.action) {
+
+            when (event.actionMasked) {
 
                 MotionEvent.ACTION_DOWN -> {
                     startX = params.x
@@ -137,40 +147,110 @@ class BuddyOverlayService : Service() {
                     touchX = event.rawX
                     touchY = event.rawY
                     moved = false
+                    pinching = false
+                    true
+                }
+
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (event.pointerCount >= 2) {
+                        pinching = true
+                        moved = true
+                        initialDistance = distance(event)
+                        initialWidth = characterWidth
+                        initialHeight = characterHeight
+                    }
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - touchX
-                    val dy = event.rawY - touchY
 
-                    if (kotlin.math.abs(dx) > dp(5) ||
-                        kotlin.math.abs(dy) > dp(5)) {
-                        moved = true
+                    if (pinching && event.pointerCount >= 2) {
+
+                        val newDistance = distance(event)
+
+                        if (initialDistance > 0f) {
+                            val scale = newDistance / initialDistance
+
+                            characterWidth = (initialWidth * scale)
+                                .toInt()
+                                .coerceIn(80, 300)
+
+                            characterHeight = (initialHeight * scale)
+                                .toInt()
+                                .coerceIn(96, 360)
+
+                            updateCharacterSize()
+
+                            try {
+                                wm.updateViewLayout(root, params)
+                            } catch (_: Exception) {}
+                        }
+
+                    } else if (!pinching) {
+
+                        val dx = event.rawX - touchX
+                        val dy = event.rawY - touchY
+
+                        if (abs(dx) > dp(5) || abs(dy) > dp(5)) {
+                            moved = true
+                        }
+
+                        params.x = startX + dx.toInt()
+                        params.y = startY + dy.toInt()
+
+                        try {
+                            wm.updateViewLayout(root, params)
+                        } catch (_: Exception) {}
                     }
-
-                    params.x = startX + dx.toInt()
-                    params.y = startY + dy.toInt()
-
-                    try {
-                        wm.updateViewLayout(root, params)
-                    } catch (_: Exception) {}
 
                     true
                 }
 
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
+                MotionEvent.ACTION_POINTER_UP -> {
+                    pinching = false
+                    true
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+
+                    if (!moved && !pinching &&
+                        event.actionMasked == MotionEvent.ACTION_UP) {
+
                         poseIndex = (poseIndex + 1) % poses.size
                         character.setImageResource(poses[poseIndex])
                         bubble.text = messages[poseIndex]
                     }
+
+                    pinching = false
                     true
                 }
 
                 else -> true
             }
         }
+    }
+
+    private fun updateCharacterSize() {
+        val size = character.layoutParams
+            ?: LinearLayout.LayoutParams(
+                dp(characterWidth),
+                dp(characterHeight)
+            )
+
+        size.width = dp(characterWidth)
+        size.height = dp(characterHeight)
+
+        character.layoutParams = size
+    }
+
+    private fun distance(event: MotionEvent): Float {
+        if (event.pointerCount < 2) return 0f
+
+        val dx = event.getX(0) - event.getX(1)
+        val dy = event.getY(0) - event.getY(1)
+
+        return sqrt(dx * dx + dy * dy)
     }
 
     private fun dp(value: Int): Int {
