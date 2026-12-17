@@ -1,3 +1,4 @@
+
 package com.animebuddy.app
 
 import android.app.Activity
@@ -7,11 +8,16 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import android.graphics.Color
 
 class MainActivity : Activity() {
+
+    private lateinit var itachi: CheckBox
+    private lateinit var kakashi: CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,37 +37,91 @@ class MainActivity : Activity() {
         }
 
         val subtitle = TextView(this).apply {
-            text = "رفيقك الأنمي موجود معك دائماً 🥷"
-            textSize = 17f
+            text = "اختر شخصياتك المفضلة 🥷"
+            textSize = 18f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 35)
+            setPadding(0, 20, 0, 25)
+        }
+
+        itachi = CheckBox(this).apply {
+            text = "إيتاتشي 🔴"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            isChecked = true
+        }
+
+        kakashi = CheckBox(this).apply {
+            text = "كاكاشي ⚡"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+        }
+
+        val info = TextView(this).apply {
+            text = "يمكنك اختيار شخصية واحدة أو شخصيتين"
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 15, 0, 20)
         }
 
         val start = Button(this).apply {
-            text = "تشغيل الشخصية"
+            text = "تشغيل الشخصيات"
             setOnClickListener {
-                if (Settings.canDrawOverlays(this@MainActivity)) {
-                    startService(Intent(this@MainActivity, BuddyOverlayService::class.java))
-                } else {
-                    val intent = Intent(
+
+                val selected = ArrayList<String>()
+
+                if (itachi.isChecked) selected.add("itachi")
+                if (kakashi.isChecked) selected.add("kakashi")
+
+                if (selected.isEmpty()) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "اختر شخصية أولاً",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@setOnClickListener
+                }
+
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    val permissionIntent = Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:$packageName")
                     )
-                    startActivity(intent)
+                    startActivity(permissionIntent)
+                    return@setOnClickListener
                 }
+
+                val serviceIntent = Intent(
+                    this@MainActivity,
+                    BuddyOverlayService::class.java
+                )
+
+                serviceIntent.putStringArrayListExtra(
+                    "characters",
+                    selected
+                )
+
+                startService(serviceIntent)
             }
         }
 
         val stop = Button(this).apply {
-            text = "إيقاف الشخصية"
+            text = "إيقاف الشخصيات"
             setOnClickListener {
-                stopService(Intent(this@MainActivity, BuddyOverlayService::class.java))
+                stopService(
+                    Intent(
+                        this@MainActivity,
+                        BuddyOverlayService::class.java
+                    )
+                )
             }
         }
 
         screen.addView(title)
         screen.addView(subtitle)
+        screen.addView(itachi)
+        screen.addView(kakashi)
+        screen.addView(info)
         screen.addView(start)
         screen.addView(stop)
 
