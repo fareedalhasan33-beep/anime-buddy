@@ -19,22 +19,51 @@ class BuddyOverlayService : Service() {
     private lateinit var wm: WindowManager
     private lateinit var root: LinearLayout
     private lateinit var params: WindowManager.LayoutParams
+    private lateinit var character: ImageView
     private lateinit var bubble: TextView
 
-    private val messages = listOf(
-        "يلا نلعب؟ 🔥",
-        "وينك؟ 👀",
-        "أنا جاهز!",
-        "خلينا نرقص! 🎵",
-        "وقت الراحة 😴",
-        "لا تتأخر!"
-    )
-
-    private var messageIndex = 0
+    private var poseIndex = 0
     private var startX = 0
     private var startY = 0
     private var touchX = 0f
     private var touchY = 0f
+    private var moved = false
+
+    private val poses = intArrayOf(
+        R.drawable.itachi_idle,
+        R.drawable.itachi_walking,
+        R.drawable.itachi_sitting,
+        R.drawable.itachi_sleeping,
+        R.drawable.itachi_happy,
+        R.drawable.itachi_angry,
+        R.drawable.itachi_thinking,
+        R.drawable.itachi_surprised,
+        R.drawable.itachi_tired,
+        R.drawable.itachi_sharingan,
+        R.drawable.itachi_arms_crossed,
+        R.drawable.itachi_hands_together,
+        R.drawable.itachi_sighing,
+        R.drawable.itachi_love,
+        R.drawable.itachi_lying_sleep
+    )
+
+    private val messages = arrayOf(
+        "يلا نلعب؟ 🔥",
+        "أنا أمشي الآن!",
+        "خليني أرتاح 😴",
+        "تصبح على خير!",
+        "ممتاز! 👍",
+        "لا تغضبني! 😠",
+        "خليني أفكر...",
+        "ماذا؟! 😳",
+        "أنا تعبان...",
+        "الشارينغان! 🔴",
+        "أنا هادئ.",
+        "ركز معي!",
+        "آه...",
+        "❤️",
+        "وقت النوم!"
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,28 +82,23 @@ class BuddyOverlayService : Service() {
             setBackgroundColor(Color.TRANSPARENT)
         }
 
-        val image = ImageView(this).apply {
-            setImageResource(R.drawable.itachi_buddy)
+        character = ImageView(this).apply {
+            setImageResource(poses[poseIndex])
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
-            background = null
         }
 
         root.addView(
-            image,
-            LinearLayout.LayoutParams(
-                dp(150),
-                dp(180)
-            )
+            character,
+            LinearLayout.LayoutParams(dp(150), dp(180))
         )
 
         bubble = TextView(this).apply {
-            text = messages[messageIndex]
+            text = messages[poseIndex]
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(9), dp(14), dp(9))
-
             background = GradientDrawable().apply {
                 setColor(Color.rgb(35, 25, 45))
                 cornerRadius = dp(20).toFloat()
@@ -87,9 +111,7 @@ class BuddyOverlayService : Service() {
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(5)
-            }
+            )
         )
 
         params = WindowManager.LayoutParams(
@@ -114,12 +136,21 @@ class BuddyOverlayService : Service() {
                     startY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
+                    moved = false
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (event.rawX - touchX).toInt()
-                    params.y = startY + (event.rawY - touchY).toInt()
+                    val dx = event.rawX - touchX
+                    val dy = event.rawY - touchY
+
+                    if (kotlin.math.abs(dx) > dp(5) ||
+                        kotlin.math.abs(dy) > dp(5)) {
+                        moved = true
+                    }
+
+                    params.x = startX + dx.toInt()
+                    params.y = startY + dy.toInt()
 
                     try {
                         wm.updateViewLayout(root, params)
@@ -129,8 +160,11 @@ class BuddyOverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    messageIndex = (messageIndex + 1) % messages.size
-                    bubble.text = messages[messageIndex]
+                    if (!moved) {
+                        poseIndex = (poseIndex + 1) % poses.size
+                        character.setImageResource(poses[poseIndex])
+                        bubble.text = messages[poseIndex]
+                    }
                     true
                 }
 
