@@ -18,6 +18,7 @@ class MainActivity : Activity() {
 
     private lateinit var itachi: CheckBox
     private lateinit var kakashi: CheckBox
+    private lateinit var goku: CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,34 +45,27 @@ class MainActivity : Activity() {
             setPadding(0, 20, 0, 25)
         }
 
-        itachi = CheckBox(this).apply {
-            text = "إيتاتشي 🔴"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            isChecked = true
-        }
-
-        kakashi = CheckBox(this).apply {
-            text = "كاكاشي ⚡"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-        }
+        itachi = createCheckBox("إيتاتشي 🔴", true)
+        kakashi = createCheckBox("كاكاشي ⚡", false)
+        goku = createCheckBox("غوكو 🔥", false)
 
         val info = TextView(this).apply {
-            text = "يمكنك اختيار شخصية واحدة أو شخصيتين"
+            text = "يمكنك اختيار جميع الشخصيات معاً!"
             textSize = 14f
             setTextColor(Color.LTGRAY)
-            setPadding(0, 15, 0, 20)
+            setPadding(0, 20, 0, 20)
         }
 
         val start = Button(this).apply {
-            text = "تشغيل الشخصيات"
+            text = "تشغيل الشخصيات 🔥"
+
             setOnClickListener {
 
                 val selected = ArrayList<String>()
 
                 if (itachi.isChecked) selected.add("itachi")
                 if (kakashi.isChecked) selected.add("kakashi")
+                if (goku.isChecked) selected.add("goku")
 
                 if (selected.isEmpty()) {
                     Toast.makeText(
@@ -102,11 +96,18 @@ class MainActivity : Activity() {
                 )
 
                 startService(serviceIntent)
+
+                Toast.makeText(
+                    this@MainActivity,
+                    "تم تشغيل الشخصيات!",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
 
         val stop = Button(this).apply {
             text = "إيقاف الشخصيات"
+
             setOnClickListener {
                 stopService(
                     Intent(
@@ -121,10 +122,23 @@ class MainActivity : Activity() {
         screen.addView(subtitle)
         screen.addView(itachi)
         screen.addView(kakashi)
+        screen.addView(goku)
         screen.addView(info)
         screen.addView(start)
         screen.addView(stop)
 
         setContentView(screen)
+    }
+
+    private fun createCheckBox(
+        label: String,
+        checked: Boolean
+    ): CheckBox {
+        return CheckBox(this).apply {
+            text = label
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            isChecked = checked
+        }
     }
 }
