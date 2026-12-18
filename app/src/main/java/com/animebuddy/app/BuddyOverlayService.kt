@@ -13,6 +13,8 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import android.app.AlertDialog
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -41,6 +43,7 @@ class BuddyOverlayService : Service() {
         var moved = false
         var multiTouch = false
         var pinching = false
+        var downTime = 0L
 
         var initialDistance = 0f
         var initialWidth = 150
@@ -62,17 +65,34 @@ class BuddyOverlayService : Service() {
 
         removeAllBuddies()
 
-        val selected = intent?.getStringArrayListExtra("characters")
-            ?: arrayListOf("itachi")
+        val selected =
+            intent?.getStringArrayListExtra("characters")
+                ?: arrayListOf("itachi")
 
-        selected.take(2).forEachIndexed { index, name ->
+        selected.distinct().forEachIndexed { index, name ->
             when (name) {
-                "itachi" -> createBuddy("itachi", index)
-                "kakashi" -> createBuddy("kakashi", index)
+                "itachi", "kakashi", "goku" ->
+                    createBuddy(name, index)
             }
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun image(name: String): Int {
+        return resources.getIdentifier(
+            name,
+            "drawable",
+            packageName
+        )
+    }
+
+    private fun gokuImage(vararg names: String): Int {
+        for (name in names) {
+            val id = image(name)
+            if (id != 0) return id
+        }
+        return 0
     }
 
     private fun createBuddy(name: String, index: Int) {
@@ -80,7 +100,55 @@ class BuddyOverlayService : Service() {
         val poses: IntArray
         val messages: Array<String>
 
-        if (name == "kakashi") {
+        if (name == "goku") {
+
+            val gokuNames = arrayOf(
+                "goku_idle",
+                "goku_super_saiyan",
+                "goku_super_saiyan_god",
+                "goku_super_saiyan_blue",
+                "goku_ultra_instinct",
+                "goku_super_saiyan_4",
+                "goku_kamehameha",
+                "goku_energy_blast",
+                "goku_charging",
+                "goku_ultra_instinct_attack",
+                "goku_power_up",
+                "goku_flying_strike",
+                "goku_meditating",
+                "goku_sleeping",
+                "goku_rest_pose",
+                "goku_golden_aura",
+                "goku_blue_aura",
+                "goku_ultra_instinct_back"
+            )
+
+            poses = gokuNames.map {
+                gokuImage(it, "goku_idle")
+            }.toIntArray()
+
+            messages = arrayOf(
+                "أنا غوكو! 👋",
+                "سوبر سايان! 🔥",
+                "سوبر سايان غود!",
+                "سوبر سايان بلو! 🔵",
+                "ألترا إنستينكت! ✨",
+                "سوبر سايان 4!",
+                "كاميها ميهااا!",
+                "كرة الطاقة!",
+                "أجمع طاقتي!",
+                "هجوم!",
+                "استعدوا!",
+                "انطلاق!",
+                "وقت التأمل.",
+                "أنا نائم 😴",
+                "استراحة!",
+                "قوة ذهبية!",
+                "طاقة زرقاء!",
+                "ألترا إنستينكت!"
+            )
+
+        } else if (name == "kakashi") {
 
             poses = intArrayOf(
                 R.drawable.kakashi_idle,
@@ -165,6 +233,15 @@ class BuddyOverlayService : Service() {
             )
         }
 
+        if (poses.isEmpty() || poses[0] == 0) {
+            Toast.makeText(
+                this,
+                "لم أجد صور $name",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -213,17 +290,16 @@ class BuddyOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(20 + index * 165)
-            y = dp(200 + index * 70)
+            x = dp(20 + (index % 3) * 115)
+            y = dp(150 + (index / 3) * 190)
         }
 
         val buddy = Buddy(
-            name, poses, messages, root,
-            character, bubble, params
+            name, poses, messages,
+            root, character, bubble, params
         )
 
         buddies.add(buddy)
-
         wm.addView(root, params)
 
         root.setOnTouchListener { _, event ->
@@ -235,6 +311,7 @@ class BuddyOverlayService : Service() {
                     buddy.startY = params.y
                     buddy.touchX = event.rawX
                     buddy.touchY = event.rawY
+                    buddy.downTime = System.currentTimeMillis()
                     buddy.moved = false
                     buddy.multiTouch = false
                     buddy.pinching = false
@@ -246,7 +323,6 @@ class BuddyOverlayService : Service() {
                         buddy.multiTouch = true
                         buddy.pinching = true
                         buddy.moved = true
-
                         buddy.initialDistance = distance(event)
                         buddy.initialWidth = buddy.characterWidth
                         buddy.initialHeight = buddy.characterHeight
@@ -255,13 +331,11 @@ class BuddyOverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-
                     if (buddy.pinching && event.pointerCount >= 2) {
 
                         val newDistance = distance(event)
 
                         if (buddy.initialDistance > 0f) {
-
                             val scale =
                                 newDistance / buddy.initialDistance
 
@@ -296,7 +370,6 @@ class BuddyOverlayService : Service() {
                             wm.updateViewLayout(root, params)
                         } catch (_: Exception) {}
                     }
-
                     true
                 }
 
@@ -305,23 +378,25 @@ class BuddyOverlayService : Service() {
                     true
                 }
 
-                MotionEvent.ACTION_UP,
-                MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
 
-                    if (event.actionMasked == MotionEvent.ACTION_UP &&
-                        !buddy.moved && !buddy.multiTouch) {
+                    val duration =
+                        System.currentTimeMillis() - buddy.downTime
 
-                        buddy.poseIndex =
-                            (buddy.poseIndex + 1) % buddy.poses.size
+                    if (!buddy.moved && !buddy.multiTouch) {
 
-                        character.setImageResource(
-                            buddy.poses[buddy.poseIndex]
-                        )
-
-                        bubble.text =
-                            buddy.messages[buddy.poseIndex]
+                        if (duration >= 600) {
+                            showSkills(buddy)
+                        } else {
+                            nextPose(buddy)
+                        }
                     }
 
+                    buddy.pinching = false
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
                     buddy.pinching = false
                     true
                 }
@@ -331,13 +406,100 @@ class BuddyOverlayService : Service() {
         }
     }
 
+    private fun nextPose(buddy: Buddy) {
+        buddy.poseIndex =
+            (buddy.poseIndex + 1) % buddy.poses.size
+
+        buddy.character.setImageResource(
+            buddy.poses[buddy.poseIndex]
+        )
+
+        buddy.bubble.text =
+            buddy.messages[buddy.poseIndex]
+    }
+
+    private fun showSkills(buddy: Buddy) {
+
+        val skills = when (buddy.name) {
+            "goku" -> arrayOf(
+                "الشكل الطبيعي",
+                "سوبر سايان",
+                "سوبر سايان غود",
+                "سوبر سايان بلو",
+                "ألترا إنستينكت",
+                "سوبر سايان 4",
+                "كاميها ميها",
+                "كايوكين"
+            )
+
+            "kakashi" -> arrayOf(
+                "الوضع الطبيعي",
+                "الشارينغان",
+                "تشيدوري",
+                "السوسانو",
+                "كاموي",
+                "البرق الأرجواني"
+            )
+
+            else -> arrayOf(
+                "الوضع الطبيعي",
+                "الشارينغان",
+                "السوسانو",
+                "أماتيراسو",
+                "تسوكيومي"
+            )
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("مهارات ${buddy.name}")
+            .setItems(skills) { _, which ->
+
+                val selectedIndex = when (buddy.name) {
+                    "goku" -> when (which) {
+                        0 -> 0
+                        1 -> 1
+                        2 -> 2
+                        3 -> 3
+                        4 -> 4
+                        5 -> 5
+                        6 -> 6
+                        else -> 8
+                    }
+
+                    "kakashi" -> when (which) {
+                        0 -> 0
+                        1 -> 9
+                        2 -> 16
+                        else -> 0
+                    }
+
+                    else -> when (which) {
+                        0 -> 0
+                        1 -> 9
+                        2 -> 0
+                        3 -> 0
+                        else -> 0
+                    }
+                }
+
+                val safeIndex =
+                    selectedIndex.coerceIn(0, buddy.poses.lastIndex)
+
+                buddy.poseIndex = safeIndex
+                buddy.character.setImageResource(
+                    buddy.poses[safeIndex]
+                )
+                buddy.bubble.text =
+                    skills[which] + " 🔥"
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
     private fun updateCharacterSize(buddy: Buddy) {
-
         val layout = buddy.character.layoutParams
-
         layout.width = dp(buddy.characterWidth)
         layout.height = dp(buddy.characterHeight)
-
         buddy.character.layoutParams = layout
     }
 
